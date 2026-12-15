@@ -15,12 +15,13 @@ export function live(form,id,values){
  const msg=el(box,'div','Loading preview…','lp-msg');
  const scroll=el(box,'div','','lp-scroll');scroll.tabIndex=0;
  const paper=el(scroll,'div','','lp-paper'),image=el(paper,'img','');
- image.alt='';image.src=new URL('./vendor/live-'+id+'.png',import.meta.url);
+ image.alt='';const background=new URL('./vendor/live-'+id+'.png',import.meta.url);
  const layer=el(paper,'canvas','');layer.setAttribute('aria-label','Draft document preview');
  el(box,'div','Draft only · Blue: editing · Yellow: missing. Review the final PDF before printing.','lp-note');
  let worker,timer,n=0,pages=[],page=0,size=100,active='',busy=false,queued=false;
+ const mobile=matchMedia('(max-width:960px)');
  function tab(show){root.classList.toggle('lp-show',show);edit.setAttribute('aria-pressed',!show);view.setAttribute('aria-pressed',show)}
- edit.onclick=()=>tab(false);view.onclick=()=>tab(true);tab(false);
+ edit.onclick=()=>tab(false);view.onclick=()=>{tab(true);update()};tab(false);
  function draw(){
   const p=pages[page];if(!p)return;
   label.textContent='Page '+(page+1)+' / '+pages.length;
@@ -41,6 +42,8 @@ export function live(form,id,values){
  function fail(reason){pages=[];paper.hidden=true;prev.disabled=next.disabled=true;label.textContent='Preview';msg.textContent=reason||'Preview unavailable. Continue filling in details and use the final review.'}
  function run(){
   if(!root.isConnected||root.hidden||root.closest('[hidden]')||!root.closest('dialog[open]'))return;
+  if(mobile.matches&&!root.classList.contains('lp-show'))return;
+  if(!image.hasAttribute('src'))image.src=background;
   if(busy){queued=true;return}
   try{
    if(!worker){
@@ -70,6 +73,7 @@ export function live(form,id,values){
  form.addEventListener('input',update);form.addEventListener('change',update);form.addEventListener('reset',update);
  form.addEventListener('click',e=>{if(e.target.closest('button'))update()});
  const dialog=document.getElementById('level-dialog');dialog?.addEventListener('close',stop);
+ mobile.addEventListener('change',update);
  update();
- return {update,stop,dispose(){stop();dialog?.removeEventListener('close',stop)}}
+ return {update,stop,dispose(){stop();mobile.removeEventListener('change',update);dialog?.removeEventListener('close',stop)}}
 }
