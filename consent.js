@@ -1,3 +1,4 @@
+import {live} from './live-preview.js';
 const source=new URL('./templates/parent-consent.pdf',import.meta.url);
 const fields=[
  ['student_full_name','Student’s full name',241,280,237],
@@ -34,7 +35,7 @@ export function mountConsent(panel,getValues){
  fields.forEach(([k,label],i)=>{
   if(i===4)add(grid,'p','Optional • Leave uncertain details blank. ID details stay in this form until you close the level or clear it. They appear in the PDF if entered.').className='autofill-field-wide';
   const l=add(grid,'label','');l.className='autofill-field';add(l,'span',label+(i<4?' *':''));
-  const input=inputs[k]=add(l,'input','');input.type='text';input.required=i<4;input.maxLength=160;
+  const input=inputs[k]=add(l,'input','');input.name=k;input.type='text';input.required=i<4;input.maxLength=160;
   if(k.endsWith('_name')){
    input.placeholder='Maria L. Santos';
    add(l,'small','First name • Middle initial (if any) • Surname • Suffix (if any). Example: Maria L. Santos');
@@ -54,12 +55,14 @@ export function mountConsent(panel,getValues){
  function reset(){version++;if(url)URL.revokeObjectURL(url);if(result.firstChild)result.replaceChildren();if(msg.textContent)msg.textContent=''}
  form.oninput=reset;
  function empty(){reset();form.reset()} clear.onclick=()=>{if(confirm('Clear this consent form? Other forms will stay unchanged.'))empty()};
+ const draftView=live(form,'consent',()=>Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value.trim()])));
+ const wrapper=form.parentElement;wrapper.hidden=true;
  open.onclick=async()=>{
-  form.hidden=!form.hidden;open.textContent=form.hidden?'Prefill consent form →':'Hide consent fields';
-  if(form.hidden){reset();return}
-  try{const v=await getValues();for(const k of ['student_full_name','academic_year','guardian_name'])inputs[k].value ||= v[k]||''}catch{msg.textContent='Enter your details manually.'}
+  form.hidden=!form.hidden;wrapper.hidden=form.hidden;open.textContent=form.hidden?'Prefill consent form →':'Hide consent fields';
+  if(form.hidden){reset();draftView.stop();return}draftView.update();
+  try{const v=await getValues();for(const k of ['student_full_name','academic_year','guardian_name'])inputs[k].value ||= v[k]||'';draftView.update()}catch{msg.textContent='Enter your details manually.'}
  };
- document.getElementById('level-dialog')?.addEventListener('close',()=>{empty();form.hidden=true;open.textContent='Prefill consent form →'});
+ document.getElementById('level-dialog')?.addEventListener('close',()=>{empty();wrapper.hidden=true;form.hidden=true;open.textContent='Prefill consent form →'});
  form.onsubmit=async e=>{
   e.preventDefault();reset();const n=version;preview.disabled=true;
   try{

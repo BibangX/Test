@@ -1,3 +1,4 @@
+import {live} from './live-preview.js';
 import {official,applyOfficials,attachPreview} from './review-tools.js';
 import {durationKeys,dateBasis,syncDuration,updateSharedField} from './form-state.js';
 import {people,personDisplayKeys} from './person-fields.js';
@@ -98,7 +99,7 @@ function createView(article){
  const remainingMaterials=article.querySelector('.autofill-other-materials');
  (body||article).append(section);if(remainingMaterials)(body||article).append(remainingMaterials);
  if(submit){submit.classList.add('autofill-submit');if(!workflow){submit.prepend(node('h4','After downloading: sign and submit'));submit.prepend(node('p','Finish your document','autofill-route'));} (body||article).append(submit);}
- let built=false, expanded=false, busy=false, template, form, preview, controls=[],rememberInput, storageNote, extraStudents=0;
+ let draftView;let built=false, expanded=false, busy=false, template, form, preview, controls=[],rememberInput, storageNote, extraStudents=0;
  function setStatus(message){if(status.textContent!==message)status.textContent=message;}
  let release;function invalidate(){release?.();release=null;if(preview)preview.hidden=true;}
  function progress(){if(!workflow)return;const result=workflowProgress(article.id,state.values,confirmations[article.id]);window.dispatchEvent(new CustomEvent('sojt-workflow-progress',{detail:{step:article.id,...result}}));}
@@ -118,10 +119,10 @@ function createView(article){
  }
 
  function updateStorageUi(){if(rememberInput)rememberInput.checked=state.remember;if(storageNote)storageNote.textContent=state.storageMessage||'Leaving this page clears unsaved details. Shared computers should keep this option off.';}
- function updateValues(){seedWaiverDuration();for(const [key,input]of controls){if(input!==document.activeElement)input.value=state.values[key]||'';}updateStorageUi();invalidate();}
+ function updateValues(){seedWaiverDuration();for(const [key,input]of controls){if(input!==document.activeElement)input.value=state.values[key]||'';}updateStorageUi();invalidate();draftView?.update();}
  function getTemplate(){return state.manifest?.templates.find(t=>workflow?templateStep(t)===article.id:t.id===documentView.id);}
  function build(){
-  template=getTemplate();editor.replaceChildren();controls=[];
+  draftView?.dispose();template=getTemplate();editor.replaceChildren();controls=[];
   if(!template){editor.append(node('p','Autofill is not available for this document yet. You can still download the blank template below.'));return;}
   seedWaiverDuration();
   editor.append(node('p',templateLabel(template),'autofill-document-title'));
@@ -207,6 +208,7 @@ function createView(article){
   const privacy=node('p',workflow?'This saves information for preparing documents. It does not send a registration or submission to the coordinator.':'This form prepares your document only. Download, sign, upload to Drive, then submit the direct file link using the instructions below.','autofill-privacy');
   const buttons=node('div',undefined,'autofill-buttons');const review=node('button','Review details','resource-action');review.type='submit';const clear=node('button','Clear all details','resource-action secondary');clear.type='button';clear.addEventListener('click',()=>{if(busy)return;if(!window.confirm('Clear the details entered in all document forms and remove this portal’s saved details from this browser? Downloaded files and Google Forms responses are not deleted.'))return;state.values={};for(const k of Object.keys(confirmations))delete confirmations[k];state.remember=false;window.dispatchEvent(new CustomEvent('sojt-workflow-reset'));const removed=removeRemembered();state.storageMessage=removed?'Document form details cleared from this tab and browser.':'Details cleared from this tab, but saved browser data could not be removed. Clear this site’s data in browser settings.';extraStudents=0;for(const view of views.values())view.sync();if(template?.id==='moa')build();setStatus(state.storageMessage);});if(workflow){review.textContent='Confirm information';const draft=node('button','Save draft','resource-action secondary');draft.type='button';draft.onclick=()=>{changed();saveRemembered();updateStorageUi();setStatus(state.remember?'Draft saved on this browser.':'Draft kept in this tab. Enable device saving to keep it after closing.');};buttons.append(draft);}buttons.append(review,clear);
   form.append(rememberLabel,storageNote,privacy,buttons);editor.append(form);
+  if(!workflow)draftView=live(form,template.id,()=>Object.fromEntries(template.fields.map(k=>[k,state.values[k]||state.values[getFields()[k]?.fallback]||''])));
   preview=node('section',undefined,'autofill-review');preview.hidden=true;preview.setAttribute('aria-label','Review document details');editor.append(preview);
   form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;for(const [,input]of controls)input.setCustomValidity('');
    for(const [key,input]of controls){const trimmed=input.value.trim();state.values[key]=trimmed;if(input.required&&!trimmed)input.setCustomValidity('Enter '+fieldLabel(key).toLowerCase()+'.');}
@@ -245,7 +247,7 @@ function createView(article){
   finally{busy=false;section.removeAttribute('aria-busy');allButtons.forEach((e,i)=>e.disabled=disabledStates[i]);}
  }
  async function open(){
-  expanded=!expanded;prepare.setAttribute('aria-expanded',String(expanded));prepare.textContent=expanded?'Hide form':prepareLabel;editor.hidden=!expanded;if(!expanded)return;
+  expanded=!expanded;prepare.setAttribute('aria-expanded',String(expanded));prepare.textContent=expanded?'Hide form':prepareLabel;editor.hidden=!expanded;if(!expanded){draftView?.stop();return;}
   if(!state.manifest){setStatus('Loading document form…');try{await loadManifest();for(const view of views.values())view.sync();}catch(e){setStatus(e.message+' Close and reopen the form to retry. The blank Word template is also available below.');return;}}
   if(!built)build();else updateValues();setStatus(workflow?'Save a partial draft or confirm complete information.':'Fill in the details below, then review your document.');progress();
  }
