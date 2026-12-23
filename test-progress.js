@@ -1,13 +1,6 @@
 (()=>{
-function starProgress({step,completion=[],openedSteps=[],submissions=[],userId}={}){
- const completed=completion.some(c=>typeof c==='string'?c===step:c.step===step&&(!userId||c.user_id===userId)&&c.complete!==0);
- if(completed)return {stars:3,status:'completed',label:'Completed'};
- const rows=submissions.filter(r=>r.step===step&&r.status!=='superseded'&&(!userId||r.user_id===userId));
- if(rows.length){const status=rows.some(r=>r.status==='revision')?'revision':rows.every(r=>r.status==='approved')?'ready':'submitted';return {stars:2,status,label:status==='revision'?'Needs revision':status==='ready'?'Files approved; awaiting step completion':'Awaiting review'};}
- const opened=openedSteps.some(s=>typeof s==='string'?s===step:s.step===step&&(!userId||s.user_id===userId));
- return opened?{stars:1,status:'opened',label:'Opened; submission pending'}:{stars:0,status:'not-started',label:'Not opened yet'};
-}
 let starSequence=0;
+
 function paintStarProgress(button,progress,{animate=false,title}={}){
  button.querySelector('.step-progress')?.remove();const previous=button.querySelector('.level-stars');const oldCount=previous?Number(previous.dataset.count):progress.stars;previous?.remove();
  const row=document.createElement('span');row.className='level-stars';row.dataset.count=String(progress.stars);row.setAttribute('aria-hidden','true');
@@ -23,30 +16,105 @@ function paintStarProgress(button,progress,{animate=false,title}={}){
  }
  const name=button.querySelector('.level-name');button.insertBefore(row,name||null);button.classList.add('has-level-stars');button.setAttribute('aria-label',(title||name?.textContent||'Level')+': '+progress.stars+' of 3 stars. '+progress.label);button.title=progress.stars+' of 3 stars · '+progress.label;
 }
-function ensureStarLegend(){
- if(document.getElementById('star-legend'))return;
- const legend=document.createElement('p');legend.id='star-legend';legend.className='star-legend';legend.textContent='Stars: 0 not opened · 1 opened, submission pending · 2 submitted, review or revision pending · 3 coordinator-confirmed complete';
- document.querySelector('.level-map')?.after(legend);
+const $=s=>document.querySelector(s),steps=window.OJT_RESOURCES.steps,dialog=$('#level-dialog'),content=$('#level-content'),map=$('.level-world'),nav=$('.resource-jumps');
+const style=document.createElement('link');style.rel='stylesheet';style.href='./journey.css';document.head.append(style);
+const key='sojt-journey-v2:'+location.pathname.replace(/index\.html$/,'');
+let data={},saved=true;
+try{data=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{saved=false}
+function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{saved=false}}
+const level=s=>document.getElementById('level-'+s.id);
+const names=steps.map(s=>level(s)?.querySelector('.level-name')?.textContent||s.title);
+const score=s=>[1,2,3].includes(data[s.id])?data[s.id]:0;
+const labels=['Not started','Opened','In progress','Done'];
+nav.innerHTML='<a href="#steps">Journey</a><a href="#handbook">Handbook</a><a href="#companies">Companies</a><a href="#help">Help</a>';
+$('.resource-main').prepend(nav);
+if($('.resource-start a'))$('.resource-start a').href='#steps';
+if($('#information'))$('#information').hidden=true;
+const files=$('#information + .resource-reminders');
+const summary=document.createElement('div');summary.className='voyage';
+summary.innerHTML='<div class="deck"><strong id="total"></strong><progress aria-label="Levels complete"></progress></div><div class="deck"><button class="resource-action" id="resume"></button><button class="resource-action secondary" id="mode"></button></div><p id="storage"></p><details><summary>How stars work</summary><p>★ Opened · ★★ In progress · ★★★ Done. Confirm your details in Levels 1–2. Level 2 also needs an accepted application. For later levels, mark your own progress after finishing all required tasks. Stars do not verify submissions or grant clearance.</p><button id="restart">Reset checklist and stars</button></details><div id="tasks"></div>';
+$('#steps h2').textContent='My OJT journey';
+$('#steps .resource-section-description')?.remove();
+map.before(summary);
+const manual=document.createElement('section');manual.id='handbook';manual.className='resource-section voyage';
+manual.innerHTML=`<h2>Captain’s Handbook</h2>
+<p>Quick guide based on portal instructions. Check official requirements with your coordinator.</p>
+<input type="search" aria-label="Search handbook" placeholder="Search rules and preparation">
+<div id="chapters"></div><p id="none" hidden>No topics found. Try “reports” or “travel”.</p>`;
+$('#steps').after(manual);
+const chapters=[
+['Local SOJT · Before you start','Confirm your placement and get deployment approval before starting.',['Complete your student and company details','Check endorsement, MOA and training plan requirements','Attend orientation and verify clearance requirements']],
+['International SOJT · Travel planning','Planning prompts only. Ask the coordinator and international office for the official checklist before booking.',['Confirm host acceptance, placement dates and university approvals','Check passport, visa or permit and insurance requirements with the appropriate offices','Confirm travel funding, accommodation, transport and emergency contacts']],
+['Documents and Google Drive','Check all signatures. Submit each file separately in Google Forms and wait for its confirmation. Keep private files off public links.'],
+['During training · Monthly reports','Keep your logbook current. Submit the signed monthly report by the 5th. Use separate entries for report and logbook with the same month.'],
+['Completion and clearance','Check your hours, certificate and supervisor evaluation. Follow Levels 8 and 9 for final requirements. Only the coordinator can confirm clearance.'],
+['Help and corrections','Use Level 6 when corrections are requested. For concerns during placement, contact the coordinator through Help.']];
+const topics=chapters.map(([title,body,checks=[]],i)=>{
+ const d=document.createElement('details');d.innerHTML='<summary></summary><p></p>';d.firstChild.textContent=title;d.lastChild.textContent=body;
+ checks.forEach((t,j)=>{const k='prep'+i+j,l=document.createElement('label'),b=document.createElement('input');b.type='checkbox';b.checked=!!data[k];b.onchange=()=>{data[k]=b.checked;save();paint()};l.append(b,t);d.append(l)});
+ if(i===2&&files)d.append(files);
+ $('#chapters').append(d);return d
+});
+manual.querySelector('input').oninput=e=>{const q=e.target.value.toLowerCase().trim();topics.forEach(d=>{d.hidden=!d.textContent.toLowerCase().includes(q);d.open=!!q&&!d.hidden});$('#none').hidden=topics.some(d=>!d.hidden)};
+const rows=steps.map((s,i)=>{const b=document.createElement('button');b.onclick=()=>level(s).click();$('#tasks').append(b);return b});
+function paint(change){
+ let total=0;
+ steps.forEach((s,i)=>{
+ const n=score(s),b=level(s);if(n===3)total++;
+ if(b&&b.querySelector('.level-stars')?.dataset.count!==String(n))paintStarProgress(b,{stars:n,label:labels[n]},{title:names[i],animate:s.id===change});
+ rows[i].textContent=(i+1)+'. '+names[i]+' · '+labels[n];rows[i].classList.toggle('done',n===3)
+ });
+ const next=steps.findIndex(s=>score(s)<3);
+ $('#total').textContent=total+' / '+steps.length+' complete · '+Math.round(100*total/steps.length)+'%';
+ const p=$('.voyage progress');p.max=steps.length;p.value=total;
+ $('#storage').textContent=(saved?'Stars and checklists stay in this browser.':'Storage unavailable. Progress lasts until reload.')+' Personal tracking only. Save form details separately.';
+ $('#resume').textContent=next<0?'Review final requirements':(next+1)+' · '+names[next]+' →';
+ $('#resume').onclick=()=>level(steps[next<0?steps.length-1:next]).click();
+ map.hidden=!!data.list;$('#tasks').hidden=!data.list;$('#mode').textContent=data.list?'Show map':'Show checklist';
 }
-
-
-const config=window.OJT_RESOURCES;
-const key='bsca-sojt-personal-stars-v1';
-let values={};let storageAvailable=true;
-try{const saved=JSON.parse(localStorage.getItem(key)||'{}');for(const s of config.steps)if(!['intent','company'].includes(s.id)&&Number.isInteger(saved[s.id])&&saved[s.id]>=0&&saved[s.id]<=3)values[s.id]=saved[s.id];}catch{storageAvailable=false;}
-const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
-const panel=make('section',undefined,'account-panel public-demo-panel');panel.append(make('h2','Your personal progress'),make('p','Stars track your own activity on this browser. Only Google Forms records your submissions.'));
-const count=make('p','','demo-count');count.setAttribute('role','status');const reset=make('button','Reset document progress','quiet');reset.type='button';panel.append(count,reset);document.querySelector('.resource-intro').after(panel);
-const state=stars=>({stars,label:['Not opened yet','Opened','In progress','Personally marked complete'][stars]});
-function save(){try{const demoValues=Object.fromEntries(Object.entries(values).filter(([k])=>!['intent','company'].includes(k)));localStorage.setItem(key,JSON.stringify(demoValues));storageAvailable=true;}catch{storageAvailable=false;}}
-function paint(animateStep){for(const s of config.steps){const b=document.getElementById('level-'+s.id);if(b)paintStarProgress(b,state(values[s.id]||0),{title:s.title,animate:s.id===animateStep});}ensureStarLegend();document.getElementById('star-legend').textContent='Levels 1–2: 1 opened · 2 draft / application pending · 3 information confirmed locally. Other levels: 1 opened · 2 submission form opened · 3 you marked the step complete. Stars do not verify receipt or approval.';count.textContent=Object.values(values).filter(v=>v===3).length+' / '+config.steps.length+' steps marked complete locally. '+(storageAvailable?'Document progress is saved only in this browser.':'Browser storage is unavailable; document progress resets when this page reloads.');}
-reset.onclick=()=>{for(const s of config.steps)if(!workflowSteps.has(s.id))delete values[s.id];save();paint();};
-const workflowSteps=new Set(['intent','company']);
-window.addEventListener('sojt-workflow-progress',e=>{const {step,stars,label}=e.detail;if(!workflowSteps.has(step))return;values[step]=stars;save();paint(step);const button=document.getElementById('level-'+step);if(button)paintStarProgress(button,{stars,label},{title:config.steps.find(s=>s.id===step).title});});
-window.addEventListener('sojt-workflow-reset',()=>{for(const step of workflowSteps)delete values[step];save();paint();});
-let active;
-function showDemoControls(){const dialog=document.getElementById('level-dialog');if(!dialog.open){active=undefined;return;}const number=Number(document.getElementById('level-label').textContent.match(/STEP (\d+)/)?.[1]);const step=config.steps[number-1];if(!step)return;active=step.id;if(!values[active]){values[active]=1;save();paint(active);}
-const host=document.getElementById('level-content');host.querySelector('.demo-controls')?.remove();if(workflowSteps.has(active))return;const section=make('section',undefined,'account-panel demo-controls');const id=active;const done=make('button',values[id]===3?'Mark as in progress':'Mark this step complete on my device','resource-action secondary');done.disabled=!values[id]||values[id]<2;done.onclick=()=>{values[id]=values[id]===3?2:3;save();paint(id);showDemoControls();};section.append(make('p','After Google Forms confirms each required response, you can mark this step complete for your own records.'),done);host.append(section);}
-window.addEventListener('sojt-form-opened',e=>{values[e.detail]=Math.max(values[e.detail]||0,2);save();paint(e.detail);showDemoControls();});
-const observer=new MutationObserver(showDemoControls);observer.observe(document.getElementById('level-label'),{childList:true});observer.observe(document.getElementById('level-dialog'),{attributes:true,attributeFilter:['open']});paint();showDemoControls();
+$('#mode').onclick=()=>{data.list=!data.list;save();paint()};
+function reset(){data={};manual.querySelectorAll('[type=checkbox]').forEach(b=>b.checked=false);save();paint()}
+$('#restart').onclick=()=>{if(confirm('Reset personal stars and preparation checks? Saved form details and Google responses stay unchanged.'))reset()};
+window.addEventListener('sojt-workflow-reset',reset);
+function set(id,n){if(data[id]===n)return;data[id]=n;save();paint(id)}
+window.addEventListener('sojt-workflow-progress',e=>{
+ const {step,stars}=e.detail;
+ if(stars>1||!data[step])set(step,stars)
+});
+function setup(){
+ const a=content.querySelector('article');if(!a||!dialog.open)return;
+ const id=a.id,i=steps.findIndex(s=>s.id===id);if(i<0)return;
+ if(!score(a))set(id,1);
+ if(a.dataset.journey){
+ const check=a.querySelector('.logbook input');if(check)check.checked=score(a)===3;
+ return
+}
+ a.dataset.journey='1';
+ if(i<2){
+ const redundant=a.querySelector('.resource-submit');
+ if(redundant?.querySelector('[name=signaturesConfirmed]'))redundant.remove();
+ return
+}
+ const hint=document.createElement('details');hint.className='voyage';
+ hint.innerHTML='<summary>Before you print or submit</summary><p>Check the spelling of every name, title, pronoun and position against official records. If university details are wrong, ask your coordinator before printing. Get all required signatures, then upload the final file to Drive. Share it with the coordinator as Viewer and paste the file link, not the folder link, into Google Forms.</p>';
+ a.querySelector('.resource-step-heading')?.after(hint);
+ const panel=document.createElement('section');panel.className='voyage logbook';
+ panel.innerHTML='<h4>My progress</h4><p></p><label><input type="checkbox"> <span></span></label><small>Personal reminder only. This does not submit files or confirm approval.</small>';
+ panel.querySelector('p').textContent=id==='reports'?'Keep this in progress until every required month is submitted.':id==='scans'?'If no corrections were requested, mark this step done.':'Finish the required tasks and check for confirmation in Google Forms.';
+ panel.querySelector('span').textContent=id==='scans'?'No corrections needed, or I sent the requested files.':'I completed all required tasks and submissions for this level.';
+ const box=panel.querySelector('input');box.checked=score(a)===3;
+ box.onchange=()=>set(id,box.checked?3:2);
+ a.append(panel);
+ function working(){if(score(a)<2)set(id,2)}
+ a.addEventListener('input',e=>{if(e.target!==box&&!e.target.matches('[type=checkbox]')){if(box.checked){box.checked=false;set(id,2)}else working()}});
+ a.addEventListener('submit',e=>{if(e.target.closest('.resource-submit'))working()});
+ a.addEventListener('click',e=>{if(e.target.closest('a[download]'))working()});
+ for(const b of a.querySelectorAll('.resource-submit button[type=submit]'))if(b.textContent===steps[i].submissionLabel)b.textContent='Open submission form ↗';
+}
+new MutationObserver(setup).observe(content,{childList:true});
+dialog.addEventListener('close',()=>{if(data.list&&document.activeElement===document.body)$('#mode').focus()});
+const faq=document.createElement('details');faq.className='voyage';
+faq.innerHTML='<summary>FAQs · Saving, submissions and corrections</summary><h3>Did my details reach the coordinator?</h3><p>Confirming details prepares documents here. Send the combined student and company information through the linked Google Form.</p><h3>Did my file go through?</h3><p>Look for the confirmation after clicking Submit in Google Forms. Opening a form or earning stars is not a receipt.</p><h3>Need to change a signed file?</h3><p>Update your details, regenerate the document and confirm which signatures need renewing. Ask the coordinator how to send the corrected file.</p>';
+$('#help')?.before(faq);
+paint();setup();
 })();

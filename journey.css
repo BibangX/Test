@@ -1,0 +1,38 @@
+#information[hidden],#tasks[hidden],.level-world[hidden],#chapters [hidden]{display:none!important}
+html{scroll-padding-top:80px}
+.resource-main .resource-jumps{position:sticky;top:0;z-index:25;display:flex;flex-wrap:nowrap;justify-content:center;gap:5px;padding:6px 0;margin:0 0 18px;background:#fff8ebf7;border-bottom:1px solid #dbcba9}
+.resource-main .resource-jumps a{display:flex;align-items:center;justify-content:center;padding:0 12px;min-height:44px;font-size:14px}
+.voyage,.voyage button,.voyage input,.directory-bar select{font:inherit;color:#493523}
+.voyage{line-height:1.55;overflow-wrap:anywhere;margin:12px 0 22px}
+.voyage p,.voyage small,.template-note{font-size:14px;line-height:1.55}
+.voyage summary,.voyage label,.voyage button,.directory-bar select,.more-hosts{min-height:44px;cursor:pointer}
+.voyage summary{padding:12px 0;font-weight:650;color:#78243a}
+.voyage details{border-top:1px solid #dfcda9}
+.voyage label{display:flex;align-items:center;gap:10px;padding:6px 0}
+.voyage input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#772138}
+.voyage input[type=search],.directory-bar select,.voyage button:not(.resource-action){border:1px solid #dfcda9;background:#fffcf5;border-radius:12px;padding:10px 14px;max-width:100%}
+.voyage input[type=search]{width:100%;margin-bottom:16px}
+.voyage button.resource-action:not(.secondary){color:white}
+.deck{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+.deck progress{flex:1;min-width:120px;max-width:100%;accent-color:#7b2136}
+#tasks button{display:block;width:100%;text-align:left;margin-top:6px}
+#tasks button.done{background:#edf6e6;color:#265334}
+.logbook{padding:16px;background:#fff9ee;border-radius:14px;border:1px solid #dfcda9}
+.more-hosts{margin-top:14px}
+:where(button,a,input,summary,select):focus-visible{outline:2px solid #986623;outline-offset:3px}
+#level-dialog .resource-action,.company-details-button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+#level-dialog .level-dialog-top{position:sticky;z-index:30}
+#level-dialog :is(input,select,button){scroll-margin-top:82px}
+#level-dialog .submission-signature-confirmation{font-size:15px;line-height:1.5}
+#level-dialog .submission-signature-confirmation:focus-within{outline:none;box-shadow:none}
+#level-dialog input[type=checkbox]:focus-visible{outline:2px solid #986623}
+@media(max-width:650px){
+.resource-main .resource-jumps a{font-size:clamp(12px,3.4vw,14px);padding:0 3px;flex:auto;border:none}
+.resource-main .resource-jumps{gap:1px}
+.deck button,.directory-bar select{width:100%}
+#level-dialog :is(input,textarea,select){font-size:16px;max-width:100%}
+#level-dialog{max-width:96vw;overflow-wrap:anywhere}
+#level-dialog .resource-step-body{display:block}
+#level-dialog .resource-step-body>*{margin-bottom:16px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
